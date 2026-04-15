@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0"/>
+<meta name="mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<title>Inspección de Puentes SGP</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:15px;background:#f2f2f7;color:#1c1c1e;-webkit-text-size-adjust:100%}
+.page{max-width:720px;margin:0 auto;padding:12px 12px 80px}
+h1{font-size:20px;font-weight:600;margin-bottom:2px}
+.sub{font-size:13px;color:#6e6e73;margin-bottom:16px}
+.card{background:#fff;border-radius:12px;padding:14px 16px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+label{font-size:13px;color:#6e6e73;display:block;margin:10px 0 3px}
+input,select,textarea{width:100%;border:1px solid #d1d1d6;border-radius:8px;padding:9px 11px;font-size:15px;background:#fff;color:#1c1c1e;outline:none;-webkit-appearance:none;appearance:none}
+input:focus,select:focus,textarea:focus{border-color:#007aff}
+textarea{resize:vertical;min-height:72px}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.col{flex:1;min-width:140px}
+.sec{font-size:11px;font-weight:600;color:#8e8e93;text-transform:uppercase;letter-spacing:.06em;margin:14px 0 2px}
+.btn{cursor:pointer;padding:9px 16px;border-radius:8px;border:1px solid #d1d1d6;background:#fff;color:#1c1c1e;font-size:14px;font-weight:500;white-space:nowrap}
+.btn-sm{cursor:pointer;padding:5px 11px;border-radius:6px;border:1px solid #d1d1d6;background:#fff;color:#1c1c1e;font-size:13px}
+.btn-primary{cursor:pointer;padding:10px 20px;border-radius:8px;border:none;background:#007aff;color:#fff;font-size:15px;font-weight:600}
+.btn-danger{cursor:pointer;padding:5px 10px;border-radius:6px;border:1px solid #ffd6d6;background:#fff5f5;color:#c0392b;font-size:13px}
+.divider{border-top:1px solid #f2f2f7;margin:10px 0}
+.badge{display:inline-flex;align-items:center;padding:2px 9px;border-radius:6px;font-size:12px;font-weight:600}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:8px;margin-bottom:14px}
+.stat{background:#fff;border-radius:10px;padding:10px 12px;box-shadow:0 1px 3px rgba(0,0,0,.07)}
+.stat-n{font-size:26px;font-weight:700;line-height:1}
+.stat-l{font-size:12px;color:#6e6e73;margin-top:2px}
+.dmg-row{display:flex;gap:8px;align-items:flex-start}
+.dmg-info{flex:1;min-width:0}
+.dmg-actions{display:flex;gap:5px;flex-shrink:0}
+.thumb{width:56px;height:56px;object-fit:cover;border-radius:6px;border:1px solid #e5e5ea;flex-shrink:0}
+.zone-btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.toolbar{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.empty{text-align:center;padding:2.5rem 1rem;color:#8e8e93;font-size:14px}
+.hist-meta{font-size:12px;color:#8e8e93;margin:2px 0 6px}
+.index-hint{font-size:12px;color:#8e8e93;max-width:320px;margin-top:6px;line-height:1.5}
+</style>
+</head>
+<body>
+<div class="page" id="app"></div>
+
+<script>
+// ── DATOS SGP ────────────────────────────────────────────────────────────────
+const ZONAS=["Cimentación","Subestructura","Superestructura","Elementos de conexión","Equipamientos"];
+const ELEM_ZONA={
+  "Cimentación":["Zapata / cimiento superficial","Pilotes / encepado","Pozos de cimentación","Protecciones de escollera"],
+  "Subestructura":["Estribo E1 — muro frontal","Estribo E1 — aleta dcha.","Estribo E1 — aleta izq.","Estribo E2 — muro frontal","Estribo E2 — aleta dcha.","Estribo E2 — aleta izq.","Pila — fuste","Pila — tajamar","Pila — cargadero"],
+  "Superestructura":["Tablero — losa superior","Tablero — cara inferior","Viga principal","Viga secundaria / riostra","Arco/bóveda — intradós","Arco/bóveda — tímpano","Cajón — interior","Losa de transición","Tirante / péndola"],
+  "Elementos de conexión":["Aparato de apoyo","Junta de dilatación"],
+  "Equipamientos":["Pavimento / calzada","Acera","Drenaje — sumideros","Drenaje — bajantes","Impermeabilización","Barrera / pretil","Barandilla","Señalización","Iluminación","Zona de aproximación"]
+};
+const TODOS_ELEM=Object.values(ELEM_ZONA).flat();
+const MATERIALES=["Hormigón armado","Hormigón pretensado","Acero / metálico","Mixto (acero-hormigón)","Fábrica de sillería","Fábrica de mampostería","Fábrica de ladrillo","Madera","No definido"];
+const DANOS_HA=["Fisuración — flexión","Fisuración — cortante","Fisuración — torsión","Fisuración — retracción/térmica","Fisuración — corrosión de armaduras","Fisuración — reacción árido-álcali","Fisuración — ataque por sulfatos","Desprendimiento / desconchado","Armaduras vistas / corroídas","Eflorescencias / carbonatación","Humedades / filtraciones","Coqueras / oquedades","Impacto / daño mecánico","Deformación excesiva","Asiento / giro diferencial","Socavación / erosión local","Vegetación enraizada","Suciedad / depósitos"];
+const DANOS_AC=["Corrosión leve — superficial","Corrosión media — pérdida parcial de sección","Corrosión severa — pérdida importante de sección","Pérdida de pintura / recubrimiento","Pandeo local (abolladura)","Pandeo general","Fisuración — fatiga","Rotura de roblón / tornillo / soldadura","Deformación por impacto","Conexión deficiente / holgura","Falta de roblones / tornillos"];
+const DANOS_FAB=["Pérdida de mortero / lavado de llagas","Pérdida de sillares / mampuestos","Fisuración transversal — bóveda","Fisuración longitudinal — separación boquilla/tímpano","Deslizamiento de dovelas","Desprendimiento de tímpano","Asiento diferencial — grieta oblicua","Eflorescencias / humedades","Vegetación / líquenes","Impacto / erosión hidráulica","Obstrucción de drenes/mechinales"];
+const DANOS_APO=["Degradación del material","Despegue del apoyo","Pérdida de posición / reptación","Exceso de compresión (michelines)","Exceso de deformación horizontal","Pátinas / manchas","Rotura parcial o total","Defecto en la cama de nivelación"];
+const DANOS_JUN=["Degradación del material","Movimiento impedido (aterrado)","Módulos ausentes","Rotura parcial o total","Falta de estanqueidad","Fisuración del cajeado","Corrosión de elementos metálicos","Pérdida de elementos de anclaje"];
+const DANOS_PAV=["Grietas por fatiga (piel de cocodrilo)","Grietas en bloque","Grietas longitudinales","Grietas transversales","Roderas","Baches / hundimientos","Desgaste excesivo","Exudación del ligante","Deslizamiento del pavimento"];
+const DANOS_DRE=["Atasco / obstrucción","Rotura del dispositivo","Falta de estanqueidad","Longitud insuficiente","Ausencia de dispositivos"];
+const DANOS_GEN=["Deformación excesiva del tablero","Asiento diferencial","Giro (eje transversal)","Giro (eje longitudinal)","Impacto de vehículo","Socavación / erosión","Vegetación","Suciedad / depósitos","Sin daño apreciable"];
+const ORIGENES=["Retracción / contracción térmica","Sobrecarga / sobresolicitud","Fatiga (cargas cíclicas)","Corrosión electroquímica","Carbonatación del hormigón","Ataque por sulfatos","Reacción árido-álcali","Filtraciones / humedades","Hielo-deshielo / sales fundentes","Impacto de vehículo","Movimiento / giro de apoyo","Socavación / erosión hidráulica","Asiento diferencial","Acción biológica / vegetación","Ejecución deficiente","Defecto de proyecto","Falta de mantenimiento","Desconocido"];
+const GRAV=[{v:"0",l:"0 — Baja intensidad / escasa prob. de fallo",c:"#639922"},{v:"1",l:"1 — Media intensidad / media prob. de fallo",c:"#BA7517"},{v:"2",l:"2 — Alta intensidad / alta prob. de fallo",c:"#A32D2D"}];
+const EXT=[{v:"1",l:"1 — Afección < 25%"},{v:"2",l:"2 — Afección 25–50%"},{v:"3",l:"3 — Afección 50–75%"},{v:"4",l:"4 — Afección > 75%"}];
+const EVOL=[{v:"0",l:"0 — Lenta / ambiente no agresivo"},{v:"1",l:"1 — Baja+agresivo o Alta+no agresivo"},{v:"2",l:"2 — Rápida / ambiente agresivo"}];
+const ACCES=[{v:"Alta",l:"Alta — Acceso fácil, sin corte"},{v:"Media",l:"Media — Andamios / cortes parciales"},{v:"Baja",l:"Baja — Medios especiales / buceo"}];
+
+function getDanos(zona,elem,mat){
+  if(elem&&elem.includes("Aparato")) return DANOS_APO;
+  if(elem&&elem.includes("Junta")) return DANOS_JUN;
+  if(elem&&(elem.includes("Pavimento")||elem.includes("Acera"))) return DANOS_PAV;
+  if(elem&&elem.includes("Drenaje")) return DANOS_DRE;
+  if(mat&&(mat.includes("Acero")||mat.includes("metálico")||mat.includes("Mixto"))) return DANOS_AC;
+  if(mat&&mat.includes("Fábrica")) return DANOS_FAB;
+  if(mat&&mat.includes("Hormigón")) return DANOS_HA;
+  return DANOS_GEN;
+}
+function gravColor(v){return(GRAV.find(g=>g.v===v)||{c:"#888"}).c;}
+function dimStr(d){return[d.long&&`L:${d.long}${d.unit}`,d.ancho&&`A:${d.ancho}${d.unit}`,d.prof&&`P:${d.prof}${d.unit}`].filter(Boolean).join(" · ");}
+
+// ── ESTADO ──────────────────────────────────────────────────────────────────
+const STORE_KEY="bridge_sgp_v3";
+let state={
+  view:"home",
+  inspList:JSON.parse(localStorage.getItem(STORE_KEY)||"[]"),
+  insp:{id:null,nombre:"",ubicacion:"",carretera:"",pk:"",fecha:new Date().toISOString().slice(0,10),inspector:"",condiciones:"",indice:""},
+  damages:[],
+  form:null,
+  editId:null
+};
+
+function saveLocal(){
+  try{localStorage.setItem(STORE_KEY,JSON.stringify(state.inspList));}catch(e){}
+}
+function persistInsp(dmgs){
+  const d=dmgs!==undefined?dmgs:state.damages;
+  const rec={...state.insp,damages:d,savedAt:new Date().toISOString()};
+  const idx=state.inspList.findIndex(i=>i.id===state.insp.id);
+  state.inspList=idx>=0?state.inspList.map((x,i)=>i===idx?rec:x):[rec,...state.inspList];
+  saveLocal();
+}
+
+function emptyForm(){
+  const zona=ZONAS[0];const elem=ELEM_ZONA[zona][0];const mat=MATERIALES[0];
+  const dl=getDanos(zona,elem,mat);
+  return{id:Date.now(),zona,elem,mat,dano:dl[0]||"",origen:ORIGENES[0],grav:"0",ext:"1",evol:"0",acces:"Alta",long:"",ancho:"",prof:"",unit:"m",notas:"",foto:null,fotoUrl:null};
+}
+
+// ── RENDER ───────────────────────────────────────────────────────────────────
+function render(){
+  const app=document.getElementById("app");
+  app.innerHTML="";
+  const v=state.view;
+  if(v==="home") app.appendChild(renderHome());
+  else if(v==="history") app.appendChild(renderHistory());
+  else if(v==="insp") app.appendChild(renderInsp());
+  else if(v==="form") app.appendChild(renderForm());
+  else if(v==="summary") app.appendChild(renderSummary());
+}
+
+// ── HOME ─────────────────────────────────────────────────────────────────────
+function renderHome(){
+  const d=el("div",{className:"page"});
+  d.appendChild(el("h1",{},"Inspección de Puentes"));
+  d.appendChild(el("p",{className:"sub"},"Sistema de Gestión de Puentes · Ministerio de Fomento"));
+  const card=el("div",{className:"card"});
+  card.appendChild(el("p",{className:"sec"},"Datos del puente"));
+  card.appendChild(row([
+    field("Nombre / Denominación *","text",state.insp.nombre,v=>up("insp","nombre",v),"Ej. Viaducto del Río Jarama"),
+    field("Carretera","text",state.insp.carretera,v=>up("insp","carretera",v),"Ej. A-2"),
+    Object.assign(field("PK","text",state.insp.pk,v=>up("insp","pk",v),"12+340"),{style:"flex:0 0 100px"})
+  ]));
+  card.appendChild(row([field("Ubicación / Municipio","text",state.insp.ubicacion,v=>up("insp","ubicacion",v),"Ej. Guadalajara")]));
+  card.appendChild(el("p",{className:"sec"},"Datos de la inspección"));
+  card.appendChild(row([
+    field("Inspector *","text",state.insp.inspector,v=>up("insp","inspector",v),"Nombre del inspector"),
+    Object.assign(field("Fecha","date",state.insp.fecha,v=>up("insp","fecha",v)),{style:"flex:0 0 160px"}),
+    field("Condiciones atmosféricas","text",state.insp.condiciones,v=>up("insp","condiciones",v),"Ej. Soleado, 18°C")
+  ]));
+  const btns=el("div",{style:"display:flex;gap:8px;margin-top:14px;flex-wrap:wrap"});
+  const bStart=el("button",{className:"btn-primary"},"Iniciar inspección →");
+  bStart.onclick=()=>{
+    if(!state.insp.nombre||!state.insp.inspector){alert("Rellena el nombre del puente y el inspector.");return;}
+    if(!state.insp.id) state.insp.id=Date.now();
+    state.view="insp"; render();
+  };
+  btns.appendChild(bStart);
+  if(state.inspList.length>0){
+    const bHist=el("button",{className:"btn"},`Historial (${state.inspList.length})`);
+    bHist.onclick=()=>{state.view="history";render();};
+    btns.appendChild(bHist);
+  }
+  card.appendChild(btns);
+  d.appendChild(card);
+  return d;
+}
+
+// ── HISTORY ──────────────────────────────────────────────────────────────────
+function renderHistory(){
+  const d=el("div",{className:"page"});
+  const hdr=el("div",{style:"display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"});
+  const htxt=el("div");htxt.appendChild(el("h1",{},"Historial"));htxt.appendChild(el("p",{className:"sub"},"Inspecciones guardadas"));
+  hdr.appendChild(htxt);
+  const bBack=el("button",{className:"btn"},"← Volver");bBack.onclick=()=>{state.view="home";render();};
+  hdr.appendChild(bBack);d.appendChild(hdr);
+  state.inspList.forEach(rec=>{
+    const c=el("div",{className:"card"});
+    const inner=el("div",{style:"display:flex;justify-content:space-between;align-items:flex-start;gap:8px"});
+    const info=el("div");
+    info.appendChild(el("p",{style:"font-weight:600;font-size:15px;margin-bottom:2px"},rec.nombre));
+    info.appendChild(el("p",{className:"hist-meta"},[rec.carretera,rec.pk?"PK "+rec.pk:null,rec.ubicacion,rec.inspector,rec.fecha].filter(Boolean).join(" · ")));
+    const dmgs=rec.damages||[];const g2=dmgs.filter(d=>d.grav==="2").length;
+    const tags=el("div",{style:"display:flex;gap:6px;flex-wrap:wrap;align-items:center"});
+    tags.appendChild(el("span",{style:"font-size:12px;color:#8e8e93"},dmgs.length+" daños"));
+    if(g2>0) tags.appendChild(badge("2",g2+" gravedad 2"));
+    info.appendChild(tags);inner.appendChild(info);
+    const acts=el("div",{style:"display:flex;gap:6px;flex-shrink:0"});
+    const bOpen=el("button",{className:"btn-primary"},"Abrir");
+    bOpen.onclick=()=>{
+      state.insp={id:rec.id,nombre:rec.nombre,ubicacion:rec.ubicacion||"",carretera:rec.carretera||"",pk:rec.pk||"",fecha:rec.fecha,inspector:rec.inspector,condiciones:rec.condiciones||"",indice:rec.indice||""};
+      state.damages=rec.damages||[];state.view="insp";render();
+    };
+    const bDel=el("button",{className:"btn-danger"},"Eliminar");
+    bDel.onclick=()=>{if(confirm("¿Eliminar esta inspección?")){state.inspList=state.inspList.filter(i=>i.id!==rec.id);saveLocal();render();}};
+    acts.appendChild(bOpen);acts.appendChild(bDel);inner.appendChild(acts);
+    c.appendChild(inner);d.appendChild(c);
+  });
+  return d;
+}
+
+// ── INSPECCIÓN ────────────────────────────────────────────────────────────────
+function renderInsp(){
+  const d=el("div",{className:"page"});
+  const hdr=el("div",{style:"display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:4px;gap:8px"});
+  const ht=el("div");
+  ht.appendChild(el("h1",{},state.insp.nombre));
+  ht.appendChild(el("p",{className:"sub"},[state.insp.carretera,state.insp.pk?"PK "+state.insp.pk:null,state.insp.inspector,state.insp.fecha].filter(Boolean).join(" · ")));
+  hdr.appendChild(ht);
+  const tb=el("div",{className:"toolbar"});
+  [["Inicio","home"],["Historial","history"],["Resumen","summary"]].forEach(([lbl,v])=>{
+    const b=el("button",{className:"btn-sm"},lbl);b.onclick=()=>{state.view=v;render();};tb.appendChild(b);
+  });
+  const bAdd=el("button",{className:"btn-primary"},"+  Daño");
+  bAdd.onclick=()=>{state.editId=null;state.form=emptyForm();state.view="form";render();};
+  tb.appendChild(bAdd);hdr.appendChild(tb);d.appendChild(hdr);
+
+  if(state.damages.length===0){d.appendChild(el("div",{className:"card empty"},"No hay deterioros registrados aún.\nPulsa "+  Daño" para añadir el primero."));}
+
+  // agrupados por elemento
+  const grouped={};
+  state.damages.forEach(dm=>{if(!grouped[dm.elem])grouped[dm.elem]=[];grouped[dm.elem].push(dm);});
+  Object.entries(grouped).forEach(([elem,list])=>{
+    const c=el("div",{className:"card"});
+    c.appendChild(el("p",{style:"font-weight:600;font-size:14px;margin-bottom:8px"},elem));
+    list.forEach((dm,i)=>{
+      if(i>0) c.appendChild(el("div",{className:"divider"}));
+      const row_=el("div",{className:"dmg-row"});
+      if(dm.fotoUrl){const img=el("img",{src:dm.fotoUrl,className:"thumb"});row_.appendChild(img);}
+      const info=el("div",{className:"dmg-info"});
+      const top=el("div",{style:"display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-bottom:3px"});
+      top.appendChild(el("span",{style:"font-weight:600;font-size:14px"},dm.dano));
+      top.appendChild(badge(dm.grav,"G:"+dm.grav));
+      top.appendChild(el("span",{style:"font-size:12px;color:#8e8e93"},`Ext:${dm.ext} · Evol:${dm.evol} · ${dm.acces}`));
+      info.appendChild(top);
+      info.appendChild(el("p",{style:"font-size:12px;color:#8e8e93;margin-bottom:1px"},dm.mat+" · "+dm.origen));
+      if(dimStr(dm)) info.appendChild(el("p",{style:"font-size:12px;color:#8e8e93;margin-bottom:1px"},dimStr(dm)));
+      if(dm.notas) info.appendChild(el("p",{style:"font-size:12px;color:#8e8e93"},dm.notas));
+      row_.appendChild(info);
+      const acts=el("div",{className:"dmg-actions"});
+      const bE=el("button",{className:"btn-sm"},"Editar");
+      bE.onclick=()=>{state.editId=dm.id;state.form={...dm};state.view="form";render();};
+      const bD=el("button",{className:"btn-danger"},"Eliminar");
+      bD.onclick=()=>{state.damages=state.damages.filter(x=>x.id!==dm.id);persistInsp();render();};
+      acts.appendChild(bE);acts.appendChild(bD);row_.appendChild(acts);
+      c.appendChild(row_);
+    });
+    d.appendChild(c);
+  });
+
+  const zbDiv=el("div",{style:"margin-top:10px"});
+  zbDiv.appendChild(el("p",{style:"font-size:12px;color:#8e8e93;margin-bottom:6px"},"Acceso rápido por zona:"));
+  const zbBtns=el("div",{className:"zone-btns"});
+  ZONAS.forEach(z=>{
+    const b=el("button",{className:"btn-sm"},"+  "+z);
+    b.onclick=()=>{
+      state.editId=null;
+      const f=emptyForm();f.zona=z;f.elem=ELEM_ZONA[z][0];
+      const dl=getDanos(z,f.elem,f.mat);f.dano=dl[0]||"";
+      state.form=f;state.view="form";render();
+    };
+    zbBtns.appendChild(b);
+  });
+  zbDiv.appendChild(zbBtns);d.appendChild(zbDiv);
+  return d;
+}
+
+// ── FORMULARIO ────────────────────────────────────────────────────────────────
+function renderForm(){
+  const f=state.form;
+  const d=el("div",{className:"page"});
+  d.appendChild(el("h1",{},state.editId?"Editar deterioro":"Registrar deterioro"));
+  d.appendChild(el("p",{className:"sub"},state.insp.nombre));
+  const card=el("div",{className:"card"});
+
+  card.appendChild(el("p",{className:"sec"},"Localización"));
+  const r1=el("div",{className:"row"});
+  r1.appendChild(selectField("Zona",ZONAS,f.zona,v=>{
+    f.zona=v;f.elem=ELEM_ZONA[v][0];const dl=getDanos(v,f.elem,f.mat);f.dano=dl[0]||"";render();
+  }));
+  const elems=ELEM_ZONA[f.zona]||TODOS_ELEM;
+  r1.appendChild(selectField("Elemento",elems,f.elem,v=>{
+    f.elem=v;const dl=getDanos(f.zona,v,f.mat);f.dano=dl[0]||"";render();
+  }));
+  r1.appendChild(selectField("Material",MATERIALES,f.mat,v=>{
+    f.mat=v;const dl=getDanos(f.zona,f.elem,v);f.dano=dl[0]||"";render();
+  }));
+  card.appendChild(r1);
+
+  card.appendChild(el("p",{className:"sec"},"Tipo de deterioro"));
+  const danos=getDanos(f.zona,f.elem,f.mat);
+  const r2=el("div",{className:"row"});
+  r2.appendChild(selectField("Daño observado",danos,f.dano,v=>{f.dano=v;}));
+  r2.appendChild(selectField("Origen probable",ORIGENES,f.origen,v=>{f.origen=v;}));
+  card.appendChild(r2);
+
+  card.appendChild(el("p",{className:"sec"},"Índices SGP"));
+  const r3=el("div",{className:"row"});
+  r3.appendChild(selectField("Gravedad (0–2)",GRAV.map(g=>({v:g.v,l:g.l})),f.grav,v=>{f.grav=v;},true));
+  r3.appendChild(selectField("Extensión (1–4)",EXT.map(x=>({v:x.v,l:x.l})),f.ext,v=>{f.ext=v;},true));
+  r3.appendChild(selectField("Evolución (0–2)",EVOL.map(x=>({v:x.v,l:x.l})),f.evol,v=>{f.evol=v;},true));
+  r3.appendChild(selectField("Accesibilidad",ACCES.map(a=>({v:a.v,l:a.l})),f.acces,v=>{f.acces=v;},true));
+  card.appendChild(r3);
+
+  card.appendChild(el("p",{className:"sec"},"Dimensiones del daño"));
+  const r4=el("div",{className:"row"});
+  r4.appendChild(numField("Longitud",f.long,v=>{f.long=v;}));
+  r4.appendChild(numField("Ancho / Alto",f.ancho,v=>{f.ancho=v;}));
+  r4.appendChild(numField("Profundidad",f.prof,v=>{f.prof=v;}));
+  const unitDiv=el("div",{style:"flex:0 0 80px"});
+  unitDiv.appendChild(el("label",{},"Unidad"));
+  const unitSel=el("select");
+  ["m","cm","mm"].forEach(u=>{const o=el("option",{},u);if(u===f.unit)o.selected=true;unitSel.appendChild(o);});
+  unitSel.onchange=e=>{f.unit=e.target.value;};
+  unitDiv.appendChild(unitSel);r4.appendChild(unitDiv);
+  card.appendChild(r4);
+
+  card.appendChild(el("p",{className:"sec"},"Documentación"));
+  const notasLabel=el("label",{},"Notas / observaciones");
+  const notasTA=el("textarea",{placeholder:"Ancho de fisura (mm), ubicación exacta, referencias fotográficas…"},f.notas||"");
+  notasTA.oninput=e=>{f.notas=e.target.value;};
+  card.appendChild(notasLabel);card.appendChild(notasTA);
+
+  const fotoRow=el("div",{style:"display:flex;align-items:center;gap:12px;margin:10px 0 14px"});
+  const fileInput=el("input",{type:"file",accept:"image/*",capture:"environment",style:"display:none"});
+  fileInput.onchange=e=>{
+    const file=e.target.files[0];if(!file)return;
+    const reader=new FileReader();
+    reader.onload=ev=>{f.foto=file.name;f.fotoUrl=ev.target.result;render();};
+    reader.readAsDataURL(file);
+  };
+  const bFoto=el("button",{className:"btn"},f.fotoUrl?"Cambiar foto":"Adjuntar foto");
+  bFoto.onclick=()=>fileInput.click();
+  fotoRow.appendChild(fileInput);fotoRow.appendChild(bFoto);
+  if(f.fotoUrl){const img=el("img",{src:f.fotoUrl,className:"thumb"});fotoRow.appendChild(img);}
+  card.appendChild(fotoRow);
+
+  const bRow=el("div",{style:"display:flex;gap:8px"});
+  const bSave=el("button",{className:"btn-primary"},"Guardar deterioro");
+  bSave.onclick=()=>{
+    if(!f.dano){alert("Selecciona un tipo de daño.");return;}
+    if(state.editId){state.damages=state.damages.map(x=>x.id===state.editId?f:x);}
+    else{state.damages=[...state.damages,f];}
+    state.editId=null;persistInsp();state.view="insp";render();
+  };
+  const bCan=el("button",{className:"btn"},"Cancelar");
+  bCan.onclick=()=>{state.editId=null;state.view="insp";render();};
+  bRow.appendChild(bSave);bRow.appendChild(bCan);
+  card.appendChild(bRow);d.appendChild(card);
+  return d;
+}
+
+// ── RESUMEN ───────────────────────────────────────────────────────────────────
+function renderSummary(){
+  const dmgs=state.damages;
+  const total=dmgs.length,g2=dmgs.filter(d=>d.grav==="2").length,g1=dmgs.filter(d=>d.grav==="1").length,g0=dmgs.filter(d=>d.grav==="0").length;
+  const grouped={};dmgs.forEach(dm=>{if(!grouped[dm.elem])grouped[dm.elem]=[];grouped[dm.elem].push(dm);});
+  const d=el("div",{className:"page"});
+  const hdr=el("div",{style:"display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px;gap:8px"});
+  const ht=el("div");ht.appendChild(el("h1",{},"Resumen"));ht.appendChild(el("p",{className:"sub"},state.insp.nombre+" · "+state.insp.fecha));
+  hdr.appendChild(ht);
+  const acts=el("div",{style:"display:flex;gap:6px;flex-wrap:wrap"});
+  const bPDF=el("button",{className:"btn"},"Exportar PDF");bPDF.onclick=exportPDF;
+  const bBack=el("button",{className:"btn"},"← Volver");bBack.onclick=()=>{state.view="insp";render();};
+  acts.appendChild(bPDF);acts.appendChild(bBack);hdr.appendChild(acts);d.appendChild(hdr);
+
+  // índice estimado
+  const iCard=el("div",{className:"card"});
+  iCard.appendChild(el("label",{style:"margin-top:0"},"Índice de estado estimado (0–100)"));
+  const iInput=el("input",{type:"number",min:"0",max:"100",placeholder:"0 = sin patología · 100 = urgente",value:state.insp.indice||""});
+  iInput.oninput=e=>{state.insp.indice=e.target.value;persistInsp();};
+  iCard.appendChild(iInput);
+  iCard.appendChild(el("p",{className:"index-hint"},"0–20 sin patología · 21–40 seguimiento · 41–60 medio plazo · 61–80 corto plazo · 81–100 inspección especial urgente"));
+  d.appendChild(iCard);
+
+  const stats=el("div",{className:"stats"});
+  [{l:"Total",v:total,c:"#185FA5"},{l:"Gravedad 2",v:g2,c:"#A32D2D"},{l:"Gravedad 1",v:g1,c:"#BA7517"},{l:"Gravedad 0",v:g0,c:"#639922"},{l:"Elem. afectados",v:Object.keys(grouped).length,c:"#3B6D11"}]
+    .forEach(m=>{
+      const s=el("div",{className:"stat"});
+      s.appendChild(el("div",{className:"stat-n",style:"color:"+m.c},m.v));
+      s.appendChild(el("div",{className:"stat-l"},m.l));
+      stats.appendChild(s);
+    });
+  d.appendChild(stats);
+
+  Object.entries(grouped).forEach(([elem,list])=>{
+    const c=el("div",{className:"card"});
+    c.appendChild(el("p",{style:"font-weight:600;font-size:14px;margin-bottom:8px"},elem));
+    list.forEach((dm,i)=>{
+      if(i>0) c.appendChild(el("div",{className:"divider"}));
+      const rw=el("div",{style:"display:flex;gap:8px;align-items:flex-start"});
+      if(dm.fotoUrl){rw.appendChild(el("img",{src:dm.fotoUrl,className:"thumb"}));}
+      const info=el("div",{style:"flex:1;min-width:0"});
+      const top=el("div",{style:"display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-bottom:2px"});
+      top.appendChild(el("span",{style:"font-size:14px;font-weight:500"},dm.dano));
+      top.appendChild(badge(dm.grav,"G:"+dm.grav));
+      top.appendChild(el("span",{style:"font-size:12px;color:#8e8e93"},`Ext:${dm.ext} · Evol:${dm.evol} · ${dm.acces}`));
+      info.appendChild(top);
+      info.appendChild(el("p",{style:"font-size:12px;color:#8e8e93;margin-bottom:1px"},dm.mat+" · "+dm.origen));
+      if(dimStr(dm)) info.appendChild(el("p",{style:"font-size:12px;color:#8e8e93;margin-bottom:1px"},dimStr(dm)));
+      if(dm.notas) info.appendChild(el("p",{style:"font-size:12px;color:#8e8e93"},dm.notas));
+      rw.appendChild(info);c.appendChild(rw);
+    });
+    d.appendChild(c);
+  });
+  if(total===0) d.appendChild(el("div",{className:"card empty"},"No hay deterioros registrados."));
+  return d;
+}
+
+// ── EXPORTAR PDF ─────────────────────────────────────────────────────────────
+function exportPDF(){
+  const dmgs=state.damages;
+  const grouped={};dmgs.forEach(dm=>{if(!grouped[dm.elem])grouped[dm.elem]=[];grouped[dm.elem].push(dm);});
+  const rows=dmgs.map(dm=>`<tr>
+    <td>${dm.zona}</td><td>${dm.elem}</td><td>${dm.mat}</td><td>${dm.dano}</td>
+    <td style="color:${gravColor(dm.grav)};font-weight:700">${dm.grav}</td>
+    <td>${dm.ext}</td><td>${dm.evol}</td><td>${dm.acces}</td>
+    <td>${dm.origen}</td><td>${dimStr(dm)||"—"}</td><td>${dm.notas||""}</td>
+    <td>${dm.fotoUrl?`<img src="${dm.fotoUrl}" style="width:60px;height:48px;object-fit:cover;border-radius:4px">`:""}</td>
+  </tr>`).join("");
+  const win=window.open("","_blank");if(!win)return;
+  win.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8">
+  <title>Inspección — ${state.insp.nombre}</title>
+  <style>body{font-family:Arial,sans-serif;font-size:11px;margin:20px;color:#222}
+  h1{font-size:17px;margin:0 0 3px}h2{font-size:13px;color:#555;margin:0 0 14px;font-weight:400}
+  .meta{display:flex;flex-wrap:wrap;gap:4px 20px;margin-bottom:14px;font-size:11px}
+  .stats{display:flex;gap:10px;margin-bottom:16px}.stat{background:#f5f5f5;border-radius:6px;padding:6px 12px;text-align:center}
+  .stat b{display:block;font-size:18px;font-weight:700}
+  table{width:100%;border-collapse:collapse;font-size:10px}
+  th{background:#185FA5;color:#fff;padding:5px 6px;text-align:left}
+  td{padding:5px 6px;border-bottom:0.5px solid #ddd;vertical-align:top}
+  tr:nth-child(even) td{background:#f9f9f9}</style></head><body>
+  <h1>Inspección Principal de Puentes — SGP</h1>
+  <h2>${state.insp.nombre}${state.insp.carretera?" · "+state.insp.carretera+(state.insp.pk?" PK "+state.insp.pk:""):""}</h2>
+  <div class="meta">
+    <span><b>Inspector:</b> ${state.insp.inspector}</span>
+    <span><b>Fecha:</b> ${state.insp.fecha}</span>
+    ${state.insp.condiciones?`<span><b>Cond.:</b> ${state.insp.condiciones}</span>`:""}
+    ${state.insp.indice?`<span><b>Índice estimado:</b> ${state.insp.indice}/100</span>`:""}
+  </div>
+  <div class="stats">
+    <div class="stat"><b>${dmgs.length}</b>Total</div>
+    <div class="stat"><b style="color:#A32D2D">${dmgs.filter(d=>d.grav==="2").length}</b>Grav. 2</div>
+    <div class="stat"><b style="color:#BA7517">${dmgs.filter(d=>d.grav==="1").length}</b>Grav. 1</div>
+    <div class="stat"><b>${Object.keys(grouped).length}</b>Elem.</div>
+  </div>
+  <table><thead><tr><th>Zona</th><th>Elemento</th><th>Material</th><th>Daño</th><th>G</th><th>Ext</th><th>Evol</th><th>Acc.</th><th>Origen</th><th>Dim.</th><th>Notas</th><th>Foto</th></tr></thead>
+  <tbody>${rows}</tbody></table>
+  <script>window.onload=()=>window.print()<\/script></body></html>`);
+  win.document.close();
+}
+
+// ── HELPERS ───────────────────────────────────────────────────────────────────
+function el(tag,attrs={},content){
+  const e=document.createElement(tag);
+  Object.entries(attrs).forEach(([k,v])=>{
+    if(k==="className") e.className=v;
+    else if(k==="style"&&typeof v==="string") e.style.cssText=v;
+    else e[k]=v;
+  });
+  if(typeof content==="string") e.textContent=content;
+  else if(typeof content==="number") e.textContent=String(content);
+  return e;
+}
+function row(children){const d=el("div",{className:"row"});children.forEach(c=>d.appendChild(c));return d;}
+function field(lbl,type,val,cb,ph){
+  const wrap=el("div",{className:"col"});
+  wrap.appendChild(el("label",{},lbl));
+  const inp=el("input",{type,value:val||"",placeholder:ph||""});
+  inp.oninput=e=>cb(e.target.value);
+  wrap.appendChild(inp);return wrap;
+}
+function numField(lbl,val,cb){
+  const wrap=el("div",{className:"col"});
+  wrap.appendChild(el("label",{},lbl));
+  const inp=el("input",{type:"number",min:"0",step:"0.01",value:val||"",placeholder:"0.00"});
+  inp.oninput=e=>cb(e.target.value);
+  wrap.appendChild(inp);return wrap;
+}
+function selectField(lbl,opts,val,cb,kv){
+  const wrap=el("div",{className:"col"});
+  wrap.appendChild(el("label",{},lbl));
+  const sel=el("select");
+  opts.forEach(o=>{
+    const v=kv?o.v:o, t=kv?o.l:o;
+    const opt=el("option",{value:v},t);
+    if(v===val||o===val) opt.selected=true;
+    sel.appendChild(opt);
+  });
+  sel.onchange=e=>cb(e.target.value);
+  wrap.appendChild(sel);return wrap;
+}
+function badge(grav,txt){
+  const c=gravColor(grav);
+  return el("span",{className:"badge",style:`background:${c}22;color:${c};border:1px solid ${c}66`},txt);
+}
+function up(obj,key,val){state[obj]={...state[obj],[key]:val};}
+
+// ── INIT ──────────────────────────────────────────────────────────────────────
+render();
+</script>
+</body>
+</html>
